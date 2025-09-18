@@ -14,7 +14,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    environment: ${{ github.ref_name == 'main' && 'Production' || (github.ref_name == 'release/uat' && 'UAT' || github.ref_name == 'release/dev' && 'Development' || github.ref_name == 'release/local' && 'Local') }}
+    environment: ${{ github.ref_name == 'release/local' && 'Local' }}
 
     steps:
       - name: Checkout
@@ -26,12 +26,12 @@ jobs:
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::479479082099:role/GitHub
+          role-to-assume: arn:aws:iam::713141625635:role/GitHub
           aws-region: ap-south-1
   
       - name: Download .env from S3
         run: |
-            aws s3 cp s3://navya-environment-keys/postgres-db/local.env .env
+            aws s3 cp s3://decibeli-environment-keys/postgres-db/local.env .env
   
     #   - name: View .env content (for debug - remove later)
     #     run: cat .env
@@ -39,10 +39,6 @@ jobs:
       - name: Run Prisma Migrate
         run: npx prisma migrate deploy
 
-  
-      # - name: run-prisma-migrate
-      #   run: |
-      #     npx prisma migrate deploy || (echo "Migration failed, attempting rollback..." && FAILED_MIGRATION=$(npx prisma migrate status 2>&1 | grep -o '202[0-9]*_[^[:space:]]*' | head -1) && echo "Rolling back migration: $FAILED_MIGRATION" && npx prisma migrate resolve --rolled-back "$FAILED_MIGRATION" && echo "Retrying migration..." && npx prisma migrate deploy)
       - name: Run Semantic Release
         run: npx semantic-release
         env:
