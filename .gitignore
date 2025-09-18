@@ -11,3 +11,5 @@ aws/
 
 release-version.json
 /generated/prisma
+
+local.env

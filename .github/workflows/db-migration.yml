@@ -33,8 +33,8 @@ jobs:
         run: |
             aws s3 cp s3://decibeli-environment-keys/postgres-db/local.env .env
   
-    #   - name: View .env content (for debug - remove later)
-    #     run: cat .env
+      - name: View .env content (for debug - remove later)
+        run: cat .env
 
       - name: Run Prisma Migrate
         run: npx prisma migrate deploy
