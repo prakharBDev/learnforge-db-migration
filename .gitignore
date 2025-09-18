@@ -1,0 +1,13 @@
+node_modules
+# Keep environment variables out of version control
+.env
+/generated/prisma
+package-lock.json
+
+#hide secret
+secret/
+
+aws/
+
+release-version.json
+/generated/prisma

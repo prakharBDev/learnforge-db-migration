@@ -1,0 +1,49 @@
+name: DB Migration
+
+on:
+  push:
+    branches:
+      - release/local
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'Production' || (github.ref_name == 'release/uat' && 'UAT' || github.ref_name == 'release/dev' && 'Development' || github.ref_name == 'release/local' && 'Local') }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies and build
+        run: |
+          npm ci
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::479479082099:role/GitHub
+          aws-region: ap-south-1
+  
+      - name: Download .env from S3
+        run: |
+            aws s3 cp s3://navya-environment-keys/postgres-db/local.env .env
+  
+    #   - name: View .env content (for debug - remove later)
+    #     run: cat .env
+
+      - name: Run Prisma Migrate
+        run: npx prisma migrate deploy
+
+  
+      # - name: run-prisma-migrate
+      #   run: |
+      #     npx prisma migrate deploy || (echo "Migration failed, attempting rollback..." && FAILED_MIGRATION=$(npx prisma migrate status 2>&1 | grep -o '202[0-9]*_[^[:space:]]*' | head -1) && echo "Rolling back migration: $FAILED_MIGRATION" && npx prisma migrate resolve --rolled-back "$FAILED_MIGRATION" && echo "Retrying migration..." && npx prisma migrate deploy)
+      - name: Run Semantic Release
+        run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

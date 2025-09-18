@@ -1,0 +1,35 @@
+{
+  "branches": [
+    {
+      "name": "main"
+    },
+    {
+      "name": "release/uat",
+      "channel": "uat",
+      "prerelease": "uat"
+    },
+    {
+      "name": "release/dev",
+      "channel": "dev",
+      "prerelease": "dev"
+    },
+    {
+      "name": "release/local",
+      "channel": "local",
+      "prerelease": "local"
+    }
+  ],
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    "@semantic-release/release-notes-generator",
+    "@semantic-release/npm",
+    "@semantic-release/github",
+    "@semantic-release/changelog",
+    [
+      "@semantic-release/exec",
+      {
+        "prepareCmd": "echo '{\"version\": \"${nextRelease.version}\"}' > release-version.json"
+      }
+    ]
+  ]
+}
