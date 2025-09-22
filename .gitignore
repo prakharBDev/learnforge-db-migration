@@ -7,9 +7,7 @@ node_modules
 #hide secret
 secret/
 
-aws/
+/aws/
 
 release-version.json
 /generated/prisma
-
-local.env

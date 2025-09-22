@@ -26,12 +26,12 @@ jobs:
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::713141625635:role/GitHub
+          role-to-assume: arn:aws:iam::693488589404:role/GitHub
           aws-region: ap-south-1
   
       - name: Download .env from S3
         run: |
-            aws s3 cp s3://decibeli-environment-keys/postgres-db/local.env .env
+            aws s3 cp s3://antartyka-s3/environment-keys/postgres-db/local.env .env
   
       - name: View .env content (for debug - remove later)
         run: cat .env
