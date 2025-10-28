@@ -1,12 +1,9 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// Decibeli Platform - Prisma Schema
+// Normalized schema for multi-tenant training platform
+// Version 2.0 - Database normalization & RAG embeddings
 
 generator client {
   provider = "prisma-client-js"
-  // output   = "../generated/prisma"
 }
 
 datasource db {
@@ -14,10 +11,288 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ====================================
+// ORGANIZATION & USER MANAGEMENT
+// ====================================
+
+model Organization {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(255)
+  tier         String   @db.VarChar(50) // 'basic', 'mid', 'high'
+  storageLimit BigInt   @map("storage_limit")
+  storageUsed  BigInt   @default(0) @map("storage_used")
+  settings     Json     @default("{}")
+  status       String   @default("active") @db.VarChar(50) // 'active', 'suspended', 'cancelled'
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  users         User[]
+  uploadedFiles UploadedFile[]
+
+  @@index([status])
+  @@map("organizations")
+}
+
 model User {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  password  String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  email          String    @unique @db.VarChar(255)
+  passwordHash   String    @map("password_hash") @db.VarChar(255)
+  firstName      String?   @map("first_name") @db.VarChar(100)
+  lastName       String?   @map("last_name") @db.VarChar(100)
+  role           String    @db.VarChar(50) // 'admin', 'trainee' (primary roles)
+  status         String    @default("active") @db.VarChar(50) // 'active', 'inactive', 'suspended'
+  lastLogin      DateTime? @map("last_login") @db.Timestamp(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
+
+// ====================================
+// CONTENT STORAGE
+// ====================================
+
+model UploadedFile {
+  id                  String    @id @default(uuid()) @db.Uuid
+  organizationId      String    @map("organization_id") @db.Uuid
+  uploadedBy          String    @map("uploaded_by") @db.Uuid
+  fileName            String    @map("file_name") @db.VarChar(255)
+  fileType            String    @map("file_type") @db.VarChar(50) // 'pdf', 'docx', 'pptx', 'audio', 'video', 'image', 'url'
+  uploadStatus        String    @default("completed") @map("upload_status") @db.VarChar(50) // 'uploading', 'completed', 'failed'
+  contentSafetyStatus String?   @map("content_safety_status") @db.VarChar(50) // 'safe', 'flagged', 'blocked'
+  safetyDetails       Json?     @map("safety_details")
+  extractedText       String?   @map("extracted_text") @db.Text // Cached extracted content
+  extractedAt         DateTime? @map("extracted_at") @db.Timestamp(6)
+  metadata            Json      @default("{}")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  organization         Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  jobs                 ModuleGenerationJob[]
+  fileContentEmbeddings FileContentEmbedding[]
+
+  @@index([organizationId])
+  @@index([uploadedBy])
+  @@index([fileType])
+  @@index([contentSafetyStatus])
+  @@index([createdAt(sort: Desc)])
+  @@map("uploaded_files")
+}
+
+// ====================================
+// AI PROCESSING
+// ====================================
+
+model ModuleGenerationJob {
+  id                   String    @id @default(uuid()) @db.Uuid
+  organizationId       String    @map("organization_id") @db.Uuid
+  uploadedFileId       String?   @unique @map("uploaded_file_id") @db.Uuid
+  createdBy            String    @map("created_by") @db.Uuid
+  processingTier       String    @map("processing_tier") @db.VarChar(50) // 'express', 'standard', 'premium'
+  status               String    @default("queued") @db.VarChar(50) // 'queued', 'processing', 'completed', 'failed', 'cancelled'
+  priority             Int       @default(5)
+  progressPercentage   Int       @default(0) @map("progress_percentage")
+  currentStage         String?   @map("current_stage") @db.VarChar(100)
+  estimatedCompletion  DateTime? @map("estimated_completion") @db.Timestamp(6)
+  startedAt            DateTime? @map("started_at") @db.Timestamp(6)
+  completedAt          DateTime? @map("completed_at") @db.Timestamp(6)
+  errorMessage         String?   @map("error_message") @db.Text
+  metadata             Json      @default("{}")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  uploadedFile      UploadedFile?            @relation(fields: [uploadedFileId], references: [id], onDelete: SetNull)
+  generationResults ModuleGenerationResult[]
+  trainingModule    TrainingModule?
+
+  @@index([organizationId])
+  @@index([status])
+  @@index([uploadedFileId])
+  @@index([createdAt(sort: Desc)])
+  @@index([organizationId, status], name: "idx_jobs_org_status")
+  @@map("module_generation_jobs")
+}
+
+model ModuleGenerationResult {
+  id                     String   @id @default(uuid()) @db.Uuid
+  moduleGenerationJobId  String   @map("module_generation_job_id") @db.Uuid
+  requestType            String   @map("request_type") @db.VarChar(50) // 'content_analysis', 'module_structure', 'assessment_generation'
+  responseData           Json     @map("response_data")
+  processingDuration     Int?     @map("processing_duration") // milliseconds
+  metadata               Json     @default("{}") // model_id, tokens, cost, etc.
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  moduleGenerationJob ModuleGenerationJob @relation(fields: [moduleGenerationJobId], references: [id], onDelete: Cascade)
+
+  @@index([moduleGenerationJobId])
+  @@index([requestType])
+  @@map("module_generation_results")
+}
+
+// ====================================
+// TRAINING CONTENT
+// ====================================
+
+model TrainingModule {
+  id                    String   @id @default(uuid()) @db.Uuid
+  organizationId        String   @map("organization_id") @db.Uuid
+  moduleGenerationJobId String   @unique @map("module_generation_job_id") @db.Uuid
+  createdBy             String   @map("created_by") @db.Uuid
+  title                 String   @db.VarChar(255)
+  description           String?  @db.Text
+  objective             String?  @db.Text
+  status                String   @default("draft") @db.VarChar(50) // 'draft', 'published', 'archived'
+  totalDuration         Int?     @map("total_duration") // estimated minutes
+  metadata              Json     @default("{}") // learning_outcomes, prerequisites, etc.
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt             DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  moduleGenerationJob   ModuleGenerationJob     @relation(fields: [moduleGenerationJobId], references: [id], onDelete: Cascade)
+  submodules            TrainingSubmodule[]
+  assessments           Assessment[]
+  userProgress          UserProgress[]
+  fileContentEmbeddings FileContentEmbedding[]
+
+  @@index([organizationId])
+  @@index([status])
+  @@index([moduleGenerationJobId])
+  @@index([createdAt(sort: Desc)])
+  @@index([organizationId, status], name: "idx_modules_org_status")
+  @@map("training_modules")
+}
+
+model TrainingSubmodule {
+  id               String   @id @default(uuid()) @db.Uuid
+  trainingModuleId String   @map("training_module_id") @db.Uuid
+  title            String   @db.VarChar(255)
+  description      String?  @db.Text
+  orderIndex       Int      @map("order_index")
+  duration         Int?     // estimated minutes
+  metadata         Json     @default("{}") // learning_points, key_concepts, etc.
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  trainingModule TrainingModule      @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
+  materials      TrainingMaterial[]
+  assessments    Assessment[]
+  userProgress   UserProgress[]
+
+  @@index([trainingModuleId])
+  @@index([trainingModuleId, orderIndex], name: "idx_submodule_order")
+  @@map("training_submodules")
+}
+
+model TrainingMaterial {
+  id                   String   @id @default(uuid()) @db.Uuid
+  trainingSubmoduleId  String   @map("training_submodule_id") @db.Uuid
+  type                 String   @db.VarChar(50) // 'lesson', 'video', 'handout', 'activity', 'resource'
+  title                String   @db.VarChar(255)
+  content              String?  @db.Text
+  orderIndex           Int      @map("order_index")
+  duration             Int?     // estimated minutes
+  metadata             Json     @default("{}") // instructions, tips, materials_needed, etc.
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  trainingSubmodule TrainingSubmodule @relation(fields: [trainingSubmoduleId], references: [id], onDelete: Cascade)
+
+  @@index([trainingSubmoduleId])
+  @@index([type])
+  @@index([trainingSubmoduleId, orderIndex], name: "idx_material_order")
+  @@map("training_materials")
+}
+
+// ====================================
+// ASSESSMENT & PROGRESS
+// ====================================
+
+model Assessment {
+  id                   String   @id @default(uuid()) @db.Uuid
+  trainingModuleId     String?  @map("training_module_id") @db.Uuid // For module-level assessments
+  trainingSubmoduleId  String?  @map("training_submodule_id") @db.Uuid // For section-level assessments
+  title                String   @db.VarChar(255)
+  type                 String   @db.VarChar(50) // 'quiz', 'assignment', 'exam'
+  questions            Json     // Array of question objects
+  passingScore         Int      @default(70) @map("passing_score")
+  timeLimit            Int?     @map("time_limit") // minutes
+  metadata             Json     @default("{}")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  trainingModule    TrainingModule?    @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
+  trainingSubmodule TrainingSubmodule? @relation(fields: [trainingSubmoduleId], references: [id], onDelete: Cascade)
+  userProgress      UserProgress[]
+
+  @@index([trainingModuleId])
+  @@index([trainingSubmoduleId])
+  @@index([type])
+  @@map("assessments")
+}
+
+model UserProgress {
+  id                   String    @id @default(uuid()) @db.Uuid
+  userId               String    @map("user_id") @db.Uuid
+  trainingModuleId     String    @map("training_module_id") @db.Uuid
+  trainingSubmoduleId  String?   @map("training_submodule_id") @db.Uuid
+  assessmentId         String?   @map("assessment_id") @db.Uuid
+  progressType         String    @map("progress_type") @db.VarChar(50) // 'module_started', 'module_completed', 'submodule_completed', 'assessment_completed'
+  score                Int?      // for assessments
+  completedAt          DateTime? @map("completed_at") @db.Timestamp(6)
+  metadata             Json      @default("{}") // time_spent, attempts, etc.
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  trainingModule    TrainingModule     @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
+  trainingSubmodule TrainingSubmodule? @relation(fields: [trainingSubmoduleId], references: [id], onDelete: Cascade)
+  assessment        Assessment?        @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([trainingModuleId])
+  @@index([progressType])
+  @@index([createdAt(sort: Desc)])
+  @@index([userId, trainingModuleId], name: "idx_user_module_progress")
+  @@map("user_progress")
+}
+
+// ====================================
+// VECTOR EMBEDDINGS (RAG)
+// ====================================
+
+model FileContentEmbedding {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  uploadedFileId    String   @map("uploaded_file_id") @db.Uuid
+  trainingModuleId  String   @map("training_module_id") @db.Uuid // For fast chatbot queries
+  contentChunk      String   @map("content_chunk") @db.Text
+  embedding         String   @db.Text // pgvector type stored as TEXT for Prisma
+  chunkIndex        Int      @default(0) @map("chunk_index")
+  pageNumber        Int?     @map("page_number") // For PDF citations
+  metadata          Json     @default("{}") // { startChar, endChar, chunkType, confidence }
+  embeddingModel    String?  @map("embedding_model") @db.VarChar(100)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  uploadedFile     UploadedFile   @relation(fields: [uploadedFileId], references: [id], onDelete: Cascade)
+  trainingModule   TrainingModule @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([uploadedFileId])
+  @@index([trainingModuleId])
+  @@index([uploadedFileId, chunkIndex], name: "idx_file_chunk_order")
+  @@index([trainingModuleId, pageNumber], name: "idx_module_page")
+  @@map("file_content_embeddings")
 }
