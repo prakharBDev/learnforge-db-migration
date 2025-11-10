@@ -173,23 +173,28 @@ model TrainingModule {
 }
 
 model TrainingSubmodule {
-  id               String   @id @default(uuid()) @db.Uuid
-  trainingModuleId String   @map("training_module_id") @db.Uuid
-  title            String   @db.VarChar(255)
-  description      String?  @db.Text
-  orderIndex       Int      @map("order_index")
-  duration         Int?     // estimated minutes
-  metadata         Json     @default("{}") // learning_points, key_concepts, etc.
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamp(6)
-  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  id                String   @id @default(uuid()) @db.Uuid
+  trainingModuleId  String   @map("training_module_id") @db.Uuid
+  parentSubmoduleId String?  @map("parent_submodule_id") @db.Uuid
+  title             String   @db.VarChar(255)
+  description       String?  @db.Text
+  orderIndex        Int      @map("order_index")
+  duration          Int?     // estimated minutes
+  metadata          Json     @default("{}") // learning_points, key_concepts, etc.
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
 
   // Relations
-  trainingModule TrainingModule      @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
-  materials      TrainingMaterial[]
-  assessments    Assessment[]
-  userProgress   UserProgress[]
+  trainingModule    TrainingModule       @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
+  parentSubmodule   TrainingSubmodule?   @relation("SubmoduleHierarchy", fields: [parentSubmoduleId], references: [id], onDelete: Cascade)
+  childSubmodules   TrainingSubmodule[]  @relation("SubmoduleHierarchy")
+  materials         TrainingMaterial[]
+  assessments       Assessment[]
+  userProgress      UserProgress[]
 
   @@index([trainingModuleId])
+  @@index([parentSubmoduleId])
+  @@index([trainingModuleId, parentSubmoduleId])
   @@index([trainingModuleId, orderIndex], name: "idx_submodule_order")
   @@map("training_submodules")
 }
@@ -276,7 +281,7 @@ model FileContentEmbedding {
   id                String   @id @default(uuid()) @db.Uuid
   organizationId    String   @map("organization_id") @db.Uuid
   uploadedFileId    String   @map("uploaded_file_id") @db.Uuid
-  trainingModuleId  String   @map("training_module_id") @db.Uuid // For fast chatbot queries
+  trainingModuleId  String?  @map("training_module_id") @db.Uuid // Nullable - backfilled after module creation
   contentChunk      String   @map("content_chunk") @db.Text
   embedding         String   @db.Text // pgvector type stored as TEXT for Prisma
   chunkIndex        Int      @default(0) @map("chunk_index")
@@ -286,8 +291,8 @@ model FileContentEmbedding {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamp(6)
 
   // Relations
-  uploadedFile     UploadedFile   @relation(fields: [uploadedFileId], references: [id], onDelete: Cascade)
-  trainingModule   TrainingModule @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
+  uploadedFile     UploadedFile    @relation(fields: [uploadedFileId], references: [id], onDelete: Cascade)
+  trainingModule   TrainingModule? @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
 
   @@index([organizationId])
   @@index([uploadedFileId])
