@@ -104,6 +104,7 @@ model ModuleGenerationJob {
   startedAt            DateTime? @map("started_at") @db.Timestamp(6)
   completedAt          DateTime? @map("completed_at") @db.Timestamp(6)
   errorMessage         String?   @map("error_message") @db.Text
+  processingMetadata   Json      @default("{}") @map("processing_metadata")
   metadata             Json      @default("{}")
   createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
   updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
