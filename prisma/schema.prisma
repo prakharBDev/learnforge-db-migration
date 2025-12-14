@@ -7,8 +7,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider          = "postgresql"
+  url               = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
 }
 
 // ====================================
@@ -182,6 +183,7 @@ model TrainingSubmodule {
   orderIndex        Int      @map("order_index")
   duration          Int?     // estimated minutes
   metadata          Json     @default("{}") // learning_points, key_concepts, etc.
+  status            String   @default("draft") @db.VarChar(50) // 'draft', 'generating', 'generated', 'failed', 'published'
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamp(6)
   updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
 
@@ -209,6 +211,7 @@ model TrainingMaterial {
   orderIndex           Int      @map("order_index")
   duration             Int?     // estimated minutes
   metadata             Json     @default("{}") // instructions, tips, materials_needed, etc.
+  version              Int      @default(1)
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamp(6)
   updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
 
@@ -272,6 +275,30 @@ model UserProgress {
   @@index([createdAt(sort: Desc)])
   @@index([userId, trainingModuleId], name: "idx_user_module_progress")
   @@map("user_progress")
+}
+
+model ContentFeedbackLog {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  chapterId String @map("chapter_id") @db.Uuid
+
+  // Capture all user interactions
+  originalContent String? @map("original_content") @db.Text
+  userPrompt String @map("user_prompt") @db.Text
+  userTags Json @default("[]") @map("user_tags")
+  textSelections Json @default("[]") @map("text_selections")
+  finalContent String? @map("final_content") @db.Text
+
+  wasAccepted Boolean @default(false) @map("was_accepted")
+  feedbackType String @map("feedback_type") @db.VarChar(50)
+  // Values: 'tag_application' | 'chapter_merge' | 'content_regeneration'
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  @@index([organizationId])
+  @@index([chapterId])
+  @@index([feedbackType])
+  @@map("content_feedback_logs")
 }
 
 // ====================================
