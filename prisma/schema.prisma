@@ -8,6 +8,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 // ====================================
@@ -181,6 +182,7 @@ model TrainingSubmodule {
   orderIndex        Int      @map("order_index")
   duration          Int?     // estimated minutes
   metadata          Json     @default("{}") // learning_points, key_concepts, etc.
+  status            String   @default("draft") @db.VarChar(50) // 'draft', 'regenerating', 'generating', 'generated', 'failed', 'published'
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamp(6)
   updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
 
@@ -208,6 +210,7 @@ model TrainingMaterial {
   orderIndex           Int      @map("order_index")
   duration             Int?     // estimated minutes
   metadata             Json     @default("{}") // instructions, tips, materials_needed, etc.
+  version              Int      @default(1)
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamp(6)
   updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
 
@@ -271,6 +274,77 @@ model UserProgress {
   @@index([createdAt(sort: Desc)])
   @@index([userId, trainingModuleId], name: "idx_user_module_progress")
   @@map("user_progress")
+}
+
+model ContentFeedbackLog {
+  id                  String   @id @default(uuid()) @db.Uuid
+  organizationId      String   @map("organization_id") @db.Uuid
+  trainingSubmoduleId String?  @map("training_submodule_id") @db.Uuid
+  
+  // Tag-specific fields (NEW)
+  tagId               String?  @map("tag_id") @db.Uuid
+  tagType             String?  @map("tag_type") @db.VarChar(50)
+  tagSource           String?  @map("tag_source") @db.VarChar(20)       // 'ai' | 'manual'
+  tagStatus           String?  @map("tag_status") @db.VarChar(20)       // 'pending' | 'accepted' | 'rejected'
+  tagText             String?  @map("tag_text") @db.Text
+  textSelection       Json?    @map("text_selection")
+  confidence          Float?
+  
+  // Legacy fields (kept for backward compatibility)
+  chapterId           String?  @map("chapter_id") @db.Uuid
+  originalContent     String?  @map("original_content") @db.Text
+  userPrompt          String?  @map("user_prompt") @db.Text
+  userTags            Json     @default("[]") @map("user_tags")
+  textSelections      Json     @default("[]") @map("text_selections")
+  finalContent        String?  @map("final_content") @db.Text
+
+  wasAccepted         Boolean  @default(false) @map("was_accepted")
+  feedbackType        String   @map("feedback_type") @db.VarChar(50)
+  // Values: 'tag_suggested' | 'tag_accepted' | 'tag_rejected' | 'tag_manual' | 'tag_application' | 'chapter_merge' | 'content_regeneration'
+
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  @@index([organizationId])
+  @@index([chapterId])
+  @@index([trainingSubmoduleId])
+  @@index([tagId])
+  @@index([tagStatus])
+  @@index([feedbackType])
+  @@map("content_feedback_logs")
+}
+
+// ====================================
+// TAG DEFINITIONS
+// ====================================
+
+model TagType {
+  id            String   @id @default(uuid()) @db.Uuid
+  code          String   @unique @db.VarChar(50) // 'subchapter', 'new_submodule', 'definition', etc.
+  name          String   @db.VarChar(100)        // Display name: "Create Sub-Module"
+  description   String?  @db.Text                // Help text for UI
+  category      String   @db.VarChar(50)         // 'structural' | 'content' | 'workflow'
+  
+  // UI Configuration
+  color         String   @db.VarChar(20)         // Hex color for highlighting: '#e3f2fd'
+  icon          String?  @db.VarChar(50)         // Icon name: 'folder-plus', 'tag', etc.
+  
+  // Behavior Configuration
+  requiresTitle Boolean  @default(false) @map("requires_title")     // Does this tag need a title input?
+  requiresText  Boolean  @default(true) @map("requires_text")       // Does this tag need text selection?
+  createsRecord Boolean  @default(false) @map("creates_record")     // Does this create a new DB record?
+  isAsync       Boolean  @default(false) @map("is_async")           // Does this trigger async processing?
+  
+  // Display order in UI
+  orderIndex    Int      @map("order_index")
+  isActive      Boolean  @default(true) @map("is_active")
+  
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  
+  @@index([category])
+  @@index([isActive])
+  @@map("tag_types")
 }
 
 // ====================================
