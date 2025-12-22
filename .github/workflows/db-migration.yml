@@ -36,6 +36,18 @@ jobs:
       - name: View .env content (for debug - remove later)
         run: cat .env
 
+      - name: Load environment variables
+        run: |
+          # Load .env file and export variables to GITHUB_ENV
+          while IFS='=' read -r key value; do
+            # Skip comments and empty lines
+            if [[ ! "$key" =~ ^# ]] && [[ -n "$key" ]]; then
+              # Remove leading/trailing whitespace and quotes
+              value=$(echo "$value" | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")
+              echo "$key=$value" >> $GITHUB_ENV
+            fi
+          done < .env
+
       - name: Run Prisma Migrate
         run: npx prisma migrate deploy
 
