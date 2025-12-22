@@ -48,11 +48,8 @@ jobs:
             fi
           done < .env
 
-      - name: Run Prisma Migrate
+      - name: Run Prisma Migrate (includes seeding)
         run: npx prisma migrate deploy
-
-      - name: Run Prisma Seed
-        run: npm run seed
 
       - name: Run Semantic Release
         run: npx semantic-release
