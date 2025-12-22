@@ -40,7 +40,7 @@ jobs:
         run: npx prisma migrate deploy
 
       - name: Run Prisma Seed
-        run: npx prisma seed
+        run: npm run seed
 
       - name: Run Semantic Release
         run: npx semantic-release
