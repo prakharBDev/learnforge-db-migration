@@ -74,9 +74,12 @@ model UploadedFile {
   metadata            Json      @default("{}")
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
 
+  // NEW: Link to the job this file belongs to
+  moduleGenerationJobId String? @map("module_generation_job_id") @db.Uuid
+
   // Relations
-  organization         Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  jobs                 ModuleGenerationJob[]
+  organization          Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  job                   ModuleGenerationJob?   @relation(fields: [moduleGenerationJobId], references: [id], onDelete: Cascade)
   fileContentEmbeddings FileContentEmbedding[]
 
   @@index([organizationId])
@@ -84,6 +87,7 @@ model UploadedFile {
   @@index([fileType])
   @@index([contentSafetyStatus])
   @@index([createdAt(sort: Desc)])
+  @@index([moduleGenerationJobId])
   @@map("uploaded_files")
 }
 
@@ -92,45 +96,43 @@ model UploadedFile {
 // ====================================
 
 model ModuleGenerationJob {
-  id                   String    @id @default(uuid()) @db.Uuid
-  organizationId       String    @map("organization_id") @db.Uuid
-  uploadedFileId       String?   @unique @map("uploaded_file_id") @db.Uuid
-  createdBy            String    @map("created_by") @db.Uuid
-  processingTier       String    @map("processing_tier") @db.VarChar(50) // 'express', 'standard', 'premium'
-  status               String    @default("queued") @db.VarChar(50) // 'queued', 'processing', 'completed', 'failed', 'cancelled'
-  priority             Int       @default(5)
-  progressPercentage   Int       @default(0) @map("progress_percentage")
-  currentStage         String?   @map("current_stage") @db.VarChar(100)
-  estimatedCompletion  DateTime? @map("estimated_completion") @db.Timestamp(6)
-  startedAt            DateTime? @map("started_at") @db.Timestamp(6)
-  completedAt          DateTime? @map("completed_at") @db.Timestamp(6)
-  errorMessage         String?   @map("error_message") @db.Text
-  processingMetadata   Json      @default("{}") @map("processing_metadata")
-  metadata             Json      @default("{}")
-  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
-  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  id                  String    @id @default(uuid()) @db.Uuid
+  organizationId      String    @map("organization_id") @db.Uuid
+  createdBy           String    @map("created_by") @db.Uuid
+  processingTier      String    @map("processing_tier") @db.VarChar(50) // 'express', 'standard', 'premium'
+  status              String    @default("queued") @db.VarChar(50) // 'queued', 'processing', 'completed', 'failed', 'cancelled'
+  priority            Int       @default(5)
+  progressPercentage  Int       @default(0) @map("progress_percentage")
+  currentStage        String?   @map("current_stage") @db.VarChar(100)
+  estimatedCompletion DateTime? @map("estimated_completion") @db.Timestamp(6)
+  startedAt           DateTime? @map("started_at") @db.Timestamp(6)
+  completedAt         DateTime? @map("completed_at") @db.Timestamp(6)
+  errorMessage        String?   @map("error_message") @db.Text
+  processingMetadata  Json      @default("{}") @map("processing_metadata")
+  metadata            Json      @default("{}")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
 
   // Relations
-  uploadedFile      UploadedFile?            @relation(fields: [uploadedFileId], references: [id], onDelete: SetNull)
+  uploadedFiles     UploadedFile[]
   generationResults ModuleGenerationResult[]
   trainingModule    TrainingModule?
 
   @@index([organizationId])
   @@index([status])
-  @@index([uploadedFileId])
   @@index([createdAt(sort: Desc)])
   @@index([organizationId, status], name: "idx_jobs_org_status")
   @@map("module_generation_jobs")
 }
 
 model ModuleGenerationResult {
-  id                     String   @id @default(uuid()) @db.Uuid
-  moduleGenerationJobId  String   @map("module_generation_job_id") @db.Uuid
-  requestType            String   @map("request_type") @db.VarChar(50) // 'content_analysis', 'module_structure', 'assessment_generation'
-  responseData           Json     @map("response_data")
-  processingDuration     Int?     @map("processing_duration") // milliseconds
-  metadata               Json     @default("{}") // model_id, tokens, cost, etc.
-  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  id                    String   @id @default(uuid()) @db.Uuid
+  moduleGenerationJobId String   @map("module_generation_job_id") @db.Uuid
+  requestType           String   @map("request_type") @db.VarChar(50) // 'content_analysis', 'module_structure', 'assessment_generation'
+  responseData          Json     @map("response_data")
+  processingDuration    Int?     @map("processing_duration") // milliseconds
+  metadata              Json     @default("{}") // model_id, tokens, cost, etc.
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamp(6)
 
   // Relations
   moduleGenerationJob ModuleGenerationJob @relation(fields: [moduleGenerationJobId], references: [id], onDelete: Cascade)
@@ -159,7 +161,7 @@ model TrainingModule {
   updatedAt             DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
 
   // Relations
-  moduleGenerationJob   ModuleGenerationJob     @relation(fields: [moduleGenerationJobId], references: [id], onDelete: Cascade)
+  moduleGenerationJob   ModuleGenerationJob    @relation(fields: [moduleGenerationJobId], references: [id], onDelete: Cascade)
   submodules            TrainingSubmodule[]
   assessments           Assessment[]
   userProgress          UserProgress[]
@@ -180,19 +182,19 @@ model TrainingSubmodule {
   title             String   @db.VarChar(255)
   description       String?  @db.Text
   orderIndex        Int      @map("order_index")
-  duration          Int?     // estimated minutes
+  duration          Int? // estimated minutes
   metadata          Json     @default("{}") // learning_points, key_concepts, etc.
   status            String   @default("draft") @db.VarChar(50) // 'draft', 'regenerating', 'generating', 'generated', 'failed', 'published'
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamp(6)
   updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
 
   // Relations
-  trainingModule    TrainingModule       @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
-  parentSubmodule   TrainingSubmodule?   @relation("SubmoduleHierarchy", fields: [parentSubmoduleId], references: [id], onDelete: Cascade)
-  childSubmodules   TrainingSubmodule[]  @relation("SubmoduleHierarchy")
-  materials         TrainingMaterial[]
-  assessments       Assessment[]
-  userProgress      UserProgress[]
+  trainingModule  TrainingModule      @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
+  parentSubmodule TrainingSubmodule?  @relation("SubmoduleHierarchy", fields: [parentSubmoduleId], references: [id], onDelete: Cascade)
+  childSubmodules TrainingSubmodule[] @relation("SubmoduleHierarchy")
+  materials       TrainingMaterial[]
+  assessments     Assessment[]
+  userProgress    UserProgress[]
 
   @@index([trainingModuleId])
   @@index([parentSubmoduleId])
@@ -202,17 +204,17 @@ model TrainingSubmodule {
 }
 
 model TrainingMaterial {
-  id                   String   @id @default(uuid()) @db.Uuid
-  trainingSubmoduleId  String   @map("training_submodule_id") @db.Uuid
-  type                 String   @db.VarChar(50) // 'lesson', 'video', 'handout', 'activity', 'resource'
-  title                String   @db.VarChar(255)
-  content              String?  @db.Text
-  orderIndex           Int      @map("order_index")
-  duration             Int?     // estimated minutes
-  metadata             Json     @default("{}") // instructions, tips, materials_needed, etc.
-  version              Int      @default(1)
-  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamp(6)
-  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  id                  String   @id @default(uuid()) @db.Uuid
+  trainingSubmoduleId String   @map("training_submodule_id") @db.Uuid
+  type                String   @db.VarChar(50) // 'lesson', 'video', 'handout', 'activity', 'resource'
+  title               String   @db.VarChar(255)
+  content             String?  @db.Text
+  orderIndex          Int      @map("order_index")
+  duration            Int? // estimated minutes
+  metadata            Json     @default("{}") // instructions, tips, materials_needed, etc.
+  version             Int      @default(1)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
 
   // Relations
   trainingSubmodule TrainingSubmodule @relation(fields: [trainingSubmoduleId], references: [id], onDelete: Cascade)
@@ -228,17 +230,17 @@ model TrainingMaterial {
 // ====================================
 
 model Assessment {
-  id                   String   @id @default(uuid()) @db.Uuid
-  trainingModuleId     String?  @map("training_module_id") @db.Uuid // For module-level assessments
-  trainingSubmoduleId  String?  @map("training_submodule_id") @db.Uuid // For section-level assessments
-  title                String   @db.VarChar(255)
-  type                 String   @db.VarChar(50) // 'quiz', 'assignment', 'exam'
-  questions            Json     // Array of question objects
-  passingScore         Int      @default(70) @map("passing_score")
-  timeLimit            Int?     @map("time_limit") // minutes
-  metadata             Json     @default("{}")
-  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamp(6)
-  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  id                  String   @id @default(uuid()) @db.Uuid
+  trainingModuleId    String?  @map("training_module_id") @db.Uuid // For module-level assessments
+  trainingSubmoduleId String?  @map("training_submodule_id") @db.Uuid // For section-level assessments
+  title               String   @db.VarChar(255)
+  type                String   @db.VarChar(50) // 'quiz', 'assignment', 'exam'
+  questions           Json // Array of question objects
+  passingScore        Int      @default(70) @map("passing_score")
+  timeLimit           Int?     @map("time_limit") // minutes
+  metadata            Json     @default("{}")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
 
   // Relations
   trainingModule    TrainingModule?    @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
@@ -252,16 +254,16 @@ model Assessment {
 }
 
 model UserProgress {
-  id                   String    @id @default(uuid()) @db.Uuid
-  userId               String    @map("user_id") @db.Uuid
-  trainingModuleId     String    @map("training_module_id") @db.Uuid
-  trainingSubmoduleId  String?   @map("training_submodule_id") @db.Uuid
-  assessmentId         String?   @map("assessment_id") @db.Uuid
-  progressType         String    @map("progress_type") @db.VarChar(50) // 'module_started', 'module_completed', 'submodule_completed', 'assessment_completed'
-  score                Int?      // for assessments
-  completedAt          DateTime? @map("completed_at") @db.Timestamp(6)
-  metadata             Json      @default("{}") // time_spent, attempts, etc.
-  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  id                  String    @id @default(uuid()) @db.Uuid
+  userId              String    @map("user_id") @db.Uuid
+  trainingModuleId    String    @map("training_module_id") @db.Uuid
+  trainingSubmoduleId String?   @map("training_submodule_id") @db.Uuid
+  assessmentId        String?   @map("assessment_id") @db.Uuid
+  progressType        String    @map("progress_type") @db.VarChar(50) // 'module_started', 'module_completed', 'submodule_completed', 'assessment_completed'
+  score               Int? // for assessments
+  completedAt         DateTime? @map("completed_at") @db.Timestamp(6)
+  metadata            Json      @default("{}") // time_spent, attempts, etc.
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
 
   // Relations
   trainingModule    TrainingModule     @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
@@ -277,33 +279,33 @@ model UserProgress {
 }
 
 model ContentFeedbackLog {
-  id                  String   @id @default(uuid()) @db.Uuid
-  organizationId      String   @map("organization_id") @db.Uuid
-  trainingSubmoduleId String?  @map("training_submodule_id") @db.Uuid
-  
-  // Tag-specific fields (NEW)
-  tagId               String?  @map("tag_id") @db.Uuid
-  tagType             String?  @map("tag_type") @db.VarChar(50)
-  tagSource           String?  @map("tag_source") @db.VarChar(20)       // 'ai' | 'manual'
-  tagStatus           String?  @map("tag_status") @db.VarChar(20)       // 'pending' | 'accepted' | 'rejected'
-  tagText             String?  @map("tag_text") @db.Text
-  textSelection       Json?    @map("text_selection")
-  confidence          Float?
-  
-  // Legacy fields (kept for backward compatibility)
-  chapterId           String?  @map("chapter_id") @db.Uuid
-  originalContent     String?  @map("original_content") @db.Text
-  userPrompt          String?  @map("user_prompt") @db.Text
-  userTags            Json     @default("[]") @map("user_tags")
-  textSelections      Json     @default("[]") @map("text_selections")
-  finalContent        String?  @map("final_content") @db.Text
+  id                  String  @id @default(uuid()) @db.Uuid
+  organizationId      String  @map("organization_id") @db.Uuid
+  trainingSubmoduleId String? @map("training_submodule_id") @db.Uuid
 
-  wasAccepted         Boolean  @default(false) @map("was_accepted")
-  feedbackType        String   @map("feedback_type") @db.VarChar(50)
+  // Tag-specific fields (NEW)
+  tagId         String? @map("tag_id") @db.Uuid
+  tagType       String? @map("tag_type") @db.VarChar(50)
+  tagSource     String? @map("tag_source") @db.VarChar(20) // 'ai' | 'manual'
+  tagStatus     String? @map("tag_status") @db.VarChar(20) // 'pending' | 'accepted' | 'rejected'
+  tagText       String? @map("tag_text") @db.Text
+  textSelection Json?   @map("text_selection")
+  confidence    Float?
+
+  // Legacy fields (kept for backward compatibility)
+  chapterId       String? @map("chapter_id") @db.Uuid
+  originalContent String? @map("original_content") @db.Text
+  userPrompt      String? @map("user_prompt") @db.Text
+  userTags        Json    @default("[]") @map("user_tags")
+  textSelections  Json    @default("[]") @map("text_selections")
+  finalContent    String? @map("final_content") @db.Text
+
+  wasAccepted  Boolean @default(false) @map("was_accepted")
+  feedbackType String  @map("feedback_type") @db.VarChar(50)
   // Values: 'tag_suggested' | 'tag_accepted' | 'tag_rejected' | 'tag_manual' | 'tag_application' | 'chapter_merge' | 'content_regeneration'
 
-  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamp(6)
-  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
 
   @@index([organizationId])
   @@index([chapterId])
@@ -319,29 +321,29 @@ model ContentFeedbackLog {
 // ====================================
 
 model TagType {
-  id            String   @id @default(uuid()) @db.Uuid
-  code          String   @unique @db.VarChar(50) // 'subchapter', 'new_submodule', 'definition', etc.
-  name          String   @db.VarChar(100)        // Display name: "Create Sub-Module"
-  description   String?  @db.Text                // Help text for UI
-  category      String   @db.VarChar(50)         // 'structural' | 'content' | 'workflow'
-  
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique @db.VarChar(50) // 'subchapter', 'new_submodule', 'definition', etc.
+  name        String  @db.VarChar(100) // Display name: "Create Sub-Module"
+  description String? @db.Text // Help text for UI
+  category    String  @db.VarChar(50) // 'structural' | 'content' | 'workflow'
+
   // UI Configuration
-  color         String   @db.VarChar(20)         // Hex color for highlighting: '#e3f2fd'
-  icon          String?  @db.VarChar(50)         // Icon name: 'folder-plus', 'tag', etc.
-  
+  color String  @db.VarChar(20) // Hex color for highlighting: '#e3f2fd'
+  icon  String? @db.VarChar(50) // Icon name: 'folder-plus', 'tag', etc.
+
   // Behavior Configuration
-  requiresTitle Boolean  @default(false) @map("requires_title")     // Does this tag need a title input?
-  requiresText  Boolean  @default(true) @map("requires_text")       // Does this tag need text selection?
-  createsRecord Boolean  @default(false) @map("creates_record")     // Does this create a new DB record?
-  isAsync       Boolean  @default(false) @map("is_async")           // Does this trigger async processing?
-  
+  requiresTitle Boolean @default(false) @map("requires_title") // Does this tag need a title input?
+  requiresText  Boolean @default(true) @map("requires_text") // Does this tag need text selection?
+  createsRecord Boolean @default(false) @map("creates_record") // Does this create a new DB record?
+  isAsync       Boolean @default(false) @map("is_async") // Does this trigger async processing?
+
   // Display order in UI
-  orderIndex    Int      @map("order_index")
-  isActive      Boolean  @default(true) @map("is_active")
-  
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp(6)
-  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
-  
+  orderIndex Int     @map("order_index")
+  isActive   Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
   @@index([category])
   @@index([isActive])
   @@map("tag_types")
@@ -352,21 +354,21 @@ model TagType {
 // ====================================
 
 model FileContentEmbedding {
-  id                String   @id @default(uuid()) @db.Uuid
-  organizationId    String   @map("organization_id") @db.Uuid
-  uploadedFileId    String   @map("uploaded_file_id") @db.Uuid
-  trainingModuleId  String?  @map("training_module_id") @db.Uuid // Nullable - backfilled after module creation
-  contentChunk      String   @map("content_chunk") @db.Text
-  embedding         String   @db.Text // pgvector type stored as TEXT for Prisma
-  chunkIndex        Int      @default(0) @map("chunk_index")
-  pageNumber        Int?     @map("page_number") // For PDF citations
-  metadata          Json     @default("{}") // { startChar, endChar, chunkType, confidence }
-  embeddingModel    String?  @map("embedding_model") @db.VarChar(100)
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  uploadedFileId   String   @map("uploaded_file_id") @db.Uuid
+  trainingModuleId String?  @map("training_module_id") @db.Uuid // Nullable - backfilled after module creation
+  contentChunk     String   @map("content_chunk") @db.Text
+  embedding        String   @db.Text // pgvector type stored as TEXT for Prisma
+  chunkIndex       Int      @default(0) @map("chunk_index")
+  pageNumber       Int?     @map("page_number") // For PDF citations
+  metadata         Json     @default("{}") // { startChar, endChar, chunkType, confidence }
+  embeddingModel   String?  @map("embedding_model") @db.VarChar(100)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamp(6)
 
   // Relations
-  uploadedFile     UploadedFile    @relation(fields: [uploadedFileId], references: [id], onDelete: Cascade)
-  trainingModule   TrainingModule? @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
+  uploadedFile   UploadedFile    @relation(fields: [uploadedFileId], references: [id], onDelete: Cascade)
+  trainingModule TrainingModule? @relation(fields: [trainingModuleId], references: [id], onDelete: Cascade)
 
   @@index([organizationId])
   @@index([uploadedFileId])
