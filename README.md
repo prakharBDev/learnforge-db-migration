@@ -1,10 +1,10 @@
-# Decibeli Database Migration
+# LearnForge Database Migration
 
-A Node.js-based database migration service for the Decibeli application using Prisma ORM and PostgreSQL. This service handles database schema migrations and is designed to run in containerized environments with automated CI/CD deployment.
+A Node.js-based database migration service for the LearnForge application using Prisma ORM and PostgreSQL. This service handles database schema migrations and is designed to run in containerized environments with automated CI/CD deployment.
 
 ## Overview
 
-This project provides automated database migration capabilities for the Decibeli application, featuring:
+This project provides automated database migration capabilities for the LearnForge application, featuring:
 - Prisma ORM for database schema management
 - PostgreSQL database support
 - Docker containerization
@@ -33,7 +33,7 @@ The current database schema includes:
 ## Project Structure
 
 ```
-decibeli-db-migration/
+learnforge-db-migration/
 ├── aws/
 │   └── secrets/
 │       └── local.env          # Local environment configuration
@@ -53,7 +53,7 @@ decibeli-db-migration/
 1. Clone the repository:
 ```bash
 git clone <repository-url>
-cd decibeli-db-migration
+cd learnforge-db-migration
 ```
 
 2. Install dependencies:
@@ -81,7 +81,7 @@ The application requires the following environment variables:
 ### AWS Configuration
 
 For production deployments, the application uses AWS IAM roles and S3 for environment configuration:
-- IAM Role: `arn:aws:iam::693488589404:role/GitHub`
+- IAM Role: `arn:aws:iam::<your-aws-account-id>:role/GitHub`
 - S3 Bucket: `antartyka-s3/environment-keys/postgres-db/`
 
 ## Usage
@@ -99,12 +99,12 @@ npx prisma migrate deploy
 
 1. Build the Docker image:
 ```bash
-docker build -t decibeli-db-migration .
+docker build -t learnforge-db-migration .
 ```
 
 2. Run the container:
 ```bash
-docker run --env-file .env decibeli-db-migration
+docker run --env-file .env learnforge-db-migration
 ```
 
 ### Prisma Commands
